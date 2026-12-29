@@ -3,15 +3,17 @@ import {inspect,category} from './adapter.js';
 import {Recorder,summarizeTrace} from './recorder.js';
 import {speedInit} from './speed.js';
 import {SuitePlanner} from './planner.js';
-import {sleep} from './client.js';
+import {sleep} from './sleep.js';
 import {ProgressWatchdog} from './progress.js';
 import {keepPageActive} from './foreground.js';
+import {assertNoStakeAdjustment} from './control-policy.js';
 const id=()=>randomUUID();
 export class GameSession{
  constructor({browser,cloud,job,runnerId,game,inspectGame=inspect,signal,assertHealthy=()=>{}}){Object.assign(this,{browser,cloud,job,runnerId,game,inspectGame,signal,assertHealthy});this.planner=new SuitePlanner(job.spec);this.sequence=0;this.actions=[];this.stopped=false;this.lastObservation=null;this.pendingPurpose=null;this.deadline=!job.spec.prepareOnly&&job.spec.maxGameMinutes?Date.now()+job.spec.maxGameMinutes*60000:Infinity;this.preparationComplete=false;this.operationStarted=false;}
  async post(path,data={}){return this.cloud.post(path,{jobId:this.job.id,runnerId:this.runnerId,...data});}
  async upload(key,bytes,type){await this.cloud.upload(this.job.id,this.runnerId,key,bytes,type);return key;}
  async open(){
+  this.lastActivityAt=Date.now();
   this.context=await this.browser.newContext({viewport:{width:1280,height:720},serviceWorkers:'block'});
   await this.context.addInitScript(speedInit,this.job.spec.speed);
   // Refuse account/checkout redirects while allowing demo asset and game hosts.
@@ -39,13 +41,13 @@ export class GameSession{
  async prepare(){
   if(!this.page)await this.open();
   if(this.preparationFault){await this.snapshot('needs_input',this.preparationFault);return {ready:false,reason:this.preparationFault};}
-  const started=Date.now(),watch=new ProgressWatchdog({stallSeconds:this.job.spec.stallSeconds??45}),introClicks=new Set();let stable=0,lastKey='',lastSnapshot=Date.now();
+  const started=Date.now(),actionStart=this.preparationActionStart||0,watch=new ProgressWatchdog({stallSeconds:this.job.spec.stallSeconds??45}),introClicks=new Set();let stable=0,lastKey='',lastSnapshot=Date.now();
   await this.snapshot('preparing','loading demo and known intro');
   for(;;){
    await this.checkStop();await this.dismissPageOverlays();const s=await this.inspectGame(this.page);
    const key=JSON.stringify([s.state,s.phase,(s.controls||[]).map(c=>c.id)]);
    watch.update({stage:key,networkRevision:this.recorder.events?.length||0});
-   if(this.actions.some(a=>a.networkActionObserved)){this.preparationFault='unexpected game request during preparation';this.preparationComplete=false;await this.snapshot('needs_input',this.preparationFault);return {ready:false,reason:'unexpected-game-request'};}
+   if(this.actions.slice(actionStart).some(a=>a.networkActionObserved)){this.preparationFault='unexpected game request during preparation';this.preparationComplete=false;await this.snapshot('needs_input',this.preparationFault);return {ready:false,reason:'unexpected-game-request'};}
    if(s.state==='INTRO'){
     const intro=(s.controls||[]).filter(c=>c.category==='continue');
     if(intro.length===1&&!introClicks.has(intro[0].id)){if(await this.dismissIntro(intro[0]))introClicks.add(intro[0].id);stable=0;await sleep(200);continue;}
@@ -53,8 +55,8 @@ export class GameSession{
    const base=s.state==='BASE'&&s.phase==='idle'&&(s.controls||[]).some(c=>['spin','ante','buy'].includes(c.category));
    stable=base&&key===lastKey?stable+1:0;lastKey=key;
    if(base&&stable>=2&&Date.now()-started>=1200){
-    this.preparedAt=Date.now();this.preparationComplete=true;
-    try{const observation=await this.snapshot('ready','demo prepared at BASE/idle; activate with act resume');return {ready:true,observation};}
+    this.preparedAt=Date.now();this.lastActivityAt=Date.now();this.preparationComplete=true;
+    try{const observation=await this.snapshot(this.operationStarted?'needs_input':'ready','demo prepared at BASE/idle; activate with act resume');return {ready:true,observation};}
     catch(e){this.preparationComplete=false;if(!e.message.includes('game is not ready at BASE/idle'))throw e;stable=0;}
    }
    if(watch.stalled()){this.preparationComplete=false;await this.snapshot('needs_input','preparation needs visual input: '+s.state+'/'+s.phase);return {ready:false,reason:'preparation-needs-vision'};}
@@ -66,18 +68,50 @@ export class GameSession{
   let lastCheck=Date.now();
   for(;;){
    if(this.signal?.aborted)throw Error('runner shutting down');this.assertHealthy();
-   const {command}=await this.post('/runner/command');
+   const command=this.deferredCommands?.length?this.deferredCommands.shift():(await this.post('/runner/command')).command;
    if(command){
     if(command.kind==='snapshot'){await this.snapshot(this.preparationComplete?'ready':'needs_input',this.preparationComplete?'prepared session refresh':'preparation needs visual input');await this.post('/runner/ack',{commandId:command.commandId});}
     else if(command.kind==='stop'){this.stopped=true;await this.post('/runner/ack',{commandId:command.commandId});return 'stop';}
+    else if(command.kind==='restart'){await this.restartCommand(command);lastCheck=Date.now();}
     else if(command.kind==='resume'){
+     const renewed=await this.recoverSession('idle before activation');
+     if(renewed&&!this.preparationComplete){await this.post('/runner/ack',{commandId:command.commandId,error:'session not ready after restart'});continue;}
      await this.post('/runner/start');this.operationStarted=true;this.deadline=this.job.spec.maxGameMinutes?Date.now()+this.job.spec.maxGameMinutes*60000:Infinity;
      await this.post('/runner/ack',{commandId:command.commandId});return 'start';
     }else await this.post('/runner/ack',{commandId:command.commandId,error:'activate the prepared session with resume first'});
    }
-   if(Date.now()-lastCheck>10000){const s=await this.inspectGame(this.page),ready=!this.preparationFault&&s.state==='BASE'&&s.phase==='idle'&&(s.controls||[]).some(c=>['spin','ante','buy'].includes(c.category));if(ready!==this.preparationComplete){this.preparationComplete=ready;if(ready)this.preparedAt=Date.now();await this.snapshot(ready?'ready':'needs_input',ready?'demo prepared at BASE/idle':this.preparationFault||'prepared screen changed; inspect before operations');}lastCheck=Date.now();}
+   if(Date.now()-lastCheck>10000){await this.recoverSession('prepared session idle');const s=await this.inspectGame(this.page),ready=!this.preparationFault&&s.state==='BASE'&&s.phase==='idle'&&(s.controls||[]).some(c=>['spin','ante','buy'].includes(c.category));if(ready!==this.preparationComplete){this.preparationComplete=ready;if(ready)this.preparedAt=Date.now();await this.snapshot(ready?'ready':'needs_input',ready?'demo prepared at BASE/idle':this.preparationFault||'prepared screen changed; inspect before operations');}lastCheck=Date.now();}
    await sleep(500);
   }
+ }
+ async restartCommand(command){
+  try{await this.recoverSession('manual restart',{force:true});await this.post('/runner/ack',{commandId:command.commandId});}
+  catch(e){await this.post('/runner/ack',{commandId:command.commandId,error:e.message});if(this.stopped||this.signal?.aborted)throw e;await this.snapshot('needs_input',e.message);}
+ }
+ async recoverSession(reason,{force=false}={}){
+  const idleMs=(this.job.spec.sessionIdleSeconds??300)*1000;
+  if(!force&&(!this.job.spec.localRecovery||Date.now()-(this.lastActivityAt??Date.now())<idleMs))return false;
+  const unresolved=this.actions.some(a=>a.networkActionObserved&&a.outcome!=='completed');
+  if(this.pendingAuto||unresolved)throw Error('session restart blocked: an operation has an unresolved outcome; evidence retained');
+  const state=await this.inspectGame(this.page).catch(()=>({state:'UNKNOWN',phase:'unknown',controls:[]}));
+  if(['BONUS','CONFIRM'].includes(state.state)||['active','spinning','choice','awaiting_start','result','awaiting_confirmation'].includes(state.phase))throw Error('session restart blocked: round or purchase is still pending');
+  let launchUrl=this.game.url;
+  if(new URL(launchUrl).hostname==='demogamesfree.pragmaticplay.net'){
+   const name=new URL(launchUrl).searchParams.get('gname');
+   if(!name)throw Error('fresh session requires the public demo detail URL');
+   launchUrl='https://www.pragmaticplay.com/en/games/'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'/';
+  }
+  if(this.recorder){const actionId=id();for(const event of this.recorder.events||[])event.actionId=actionId;this.recorder.actionId=actionId;await this.saveTrace(actionId,{category:'session',label:'Session before restart',purpose:'restart',outcome:'archived',reason,started:Date.now()});}
+  await this.context?.close();this.context=null;this.page=null;this.closed=false;
+  this.preparationComplete=false;this.preparationFault=null;this.preparedAt=null;this.lastObservation=null;
+  if(this.initialFunds)(this.fundsHistory??=[]).push(this.initialFunds);this.initialFunds=null;
+  this.planner.anteOn=false;this.planner.menuOpener=null;
+  this.preparationActionStart=this.actions.length;
+  this.game={...this.game,url:launchUrl};
+  this.sessionGeneration=(this.sessionGeneration||0)+1;
+  await this.open();await this.prepare();
+  if(this.operationStarted)await this.snapshot('needs_input','session restarted; review current screen before continuing');
+  return true;
  }
  async close(){if(!this.closed){this.closed=true;await this.context?.close();}}
  async dismissIntro(control){
@@ -93,9 +127,17 @@ export class GameSession{
   return true;
  }
  async snapshot(status,reason){
-  const s=await this.inspectGame(this.page);const observation={id:id(),gameId:this.game.id,status,reason,state:s.state,phase:s.phase,controls:s.controls,viewport:{width:1280,height:720},frameRect:s.frameRect,progress:this.planner.summary(),capturedAt:Date.now(),...(this.preparedAt?{preparedAt:this.preparedAt}:{}),...(this.preparationFault?{preparationFault:this.preparationFault}:{})};
+  const s=await this.inspectGame(this.page);const observation={id:id(),gameId:this.game.id,status,reason,state:s.state,phase:s.phase,controls:s.controls,viewport:{width:1280,height:720},frameRect:s.frameRect,progress:this.planner.summary(),sessionGeneration:this.sessionGeneration||0,lastActivityAt:this.lastActivityAt,capturedAt:Date.now(),...(this.preparedAt?{preparedAt:this.preparedAt}:{}),...(this.preparationFault?{preparationFault:this.preparationFault}:{})};
+  observation.roundSignature=s.roundSignature;observation.networkRevision=this.recorder?.gameplayRevision?.(this.recorder.actionId)||0;
+  observation.funds=s.telemetry||null;
+  if(s.state==='BASE'&&s.phase==='idle'&&!this.actions.some(a=>a.networkActionObserved)&&!this.recorder?.hasBet?.(this.recorder.actionId)&&(s.telemetry?.balanceText||s.telemetry?.betText)){
+   this.initialFunds??={balanceText:null,betText:null,capturedAt:Date.now(),sessionGeneration:this.sessionGeneration||0};
+   this.initialFunds.balanceText??=s.telemetry.balanceText;this.initialFunds.betText??=s.telemetry.betText;
+  }
+  observation.initialFunds=this.initialFunds||null;if(this.fundsHistory?.length)observation.fundsHistory=this.fundsHistory;
   const image=await this.page.screenshot({type:'jpeg',quality:65});observation.imageSha256=createHash('sha256').update(image).digest('hex');
   observation.imageKey=await this.upload(this.job.id+'/images/'+observation.id+'.jpg',image,'image/jpeg');
+  if(this.initialFunds&&!this.initialFunds.imageKey)this.initialFunds.imageKey=observation.imageKey;
   this.lastObservation=observation;await this.post('/runner/heartbeat',{observation});return observation;
  }
  async saveTrace(actionId,record){
@@ -107,11 +149,14 @@ export class GameSession{
   this.actions.push(action);this.recorder.drain();return action;
  }
  async click(control,{purpose='manual',actionId=id()}={}){
+  assertNoStakeAdjustment(control);
   if(!Number.isFinite(control.x)||!Number.isFinite(control.y)||control.x<0||control.y<0||control.x>1||control.y>1)throw Error('invalid click coordinates');
   const before=await this.snapshot('running','before '+control.label),started=Date.now();
+  assertNoStakeAdjustment(control,before.controls);
   if(control.path){const current=await this.inspectGame(this.page);const fresh=current.controls.find(c=>c.id===control.id);if(!fresh)return {settled:{kind:'next',reason:'control-changed-before-click'},action:null};control=fresh;}
   const categoryName=control.category||category(control);
   this.recorder.actionId=actionId;
+  this.lastActivityAt=Date.now();
   const record={category:categoryName,label:control.label,x:control.x,y:control.y,controlId:control.id||null,path:control.path||null,observationId:before.id,beforeImage:before.imageKey,state:before.state,phase:before.phase,purpose,started};
   console.log(JSON.stringify({event:'click',game:this.game.id,label:control.label,purpose}));
   let settled;
@@ -122,7 +167,7 @@ export class GameSession{
   }
   let after;try{after=await this.snapshot(settled.kind==='vision'?'needs_input':'running',settled.reason||settled.kind);}catch(e){await this.saveTrace(actionId,{...record,outcome:'uncertain',reason:'post-action capture failed: '+e.message});throw e;}
   const action=await this.saveTrace(actionId,{...record,afterImage:after.imageKey,outcome:settled.kind,reason:settled.reason,continuations:settled.continuations||[]});
-  return {settled,action};
+  this.lastActivityAt=Date.now();return {settled,action};
  }
  async settle({purchase=false,spin=false,ante=false}={}){
   const started=Date.now(),continuations=[],progress=new ProgressWatchdog({stallSeconds:this.job.spec.stallSeconds??45});let stable=0,lastKey='',active=false,result=false,lastClick=null,lastClickAt=0,lastStopPoll=0,lastPublished=Date.now(),publishedStage='';
@@ -153,7 +198,7 @@ export class GameSession{
     if(!stableControl){await sleep(200);continue;}
     lastClick=key;lastClickAt=Date.now();
     continuations.push({...c,beforeImage:imageKey,at:Date.now()});
-    console.log(JSON.stringify({event:'continue',game:this.game.id,label:c.label,phase:s.phase,x:c.x,y:c.y,path:c.path}));await this.page.mouse.click(c.x*1280,c.y*720);await sleep(350);stable=0;continue;
+    assertNoStakeAdjustment(c,s.controls);console.log(JSON.stringify({event:'continue',game:this.game.id,label:c.label,phase:s.phase,x:c.x,y:c.y,path:c.path}));await this.page.mouse.click(c.x*1280,c.y*720);await sleep(350);stable=0;continue;
    }
    if(s.state==='BASE'&&s.phase==='idle'){
     const key=JSON.stringify(cs.map(c=>c.id));stable=key===lastKey?stable+1:0;lastKey=key;
@@ -172,6 +217,7 @@ export class GameSession{
   const {command}=await this.post('/runner/command');if(!command)return;
   if(command.kind==='snapshot'){await this.snapshot('running','live refresh');await this.post('/runner/ack',{commandId:command.commandId});return;}
   if(command.kind==='stop'){this.stopped=true;await this.post('/runner/ack',{commandId:command.commandId});throw Error('stopped by operator');}
+  if(this.job.spec.prepareOnly&&!this.operationStarted&&['resume','restart'].includes(command.kind)){(this.deferredCommands??=[]).push(command);return;}
   await this.post('/runner/ack',{commandId:command.commandId,error:'game is executing; wait for needs_input'});
  }
  async waitForInput(reason){
@@ -180,19 +226,27 @@ export class GameSession{
   while(Date.now()-start<inputBudget&&Date.now()<this.deadline){
    if(this.signal?.aborted)throw Error('runner shutting down');this.assertHealthy();
    const {command}=await this.post('/runner/command');
-   if(!command){await sleep(1000);continue;}
+   if(!command){
+    if(this.job.spec.localRecovery&&!this.pendingAuto&&Date.now()-(this.lastActivityAt??Date.now())>=(this.job.spec.sessionIdleSeconds??300)*1000){
+     const state=await this.inspectGame(this.page);
+     if((state.state==='BASE'&&state.phase==='idle')||state.state==='UNKNOWN')await this.recoverSession('idle while awaiting input');
+    }
+    await sleep(1000);continue;
+   }
    try{
+    if(command.kind==='restart'){await this.restartCommand(command);continue;}
     if(command.kind==='snapshot'){await this.snapshot('needs_input',reason);await this.post('/runner/ack',{commandId:command.commandId});continue;}
     if(command.kind==='stop'){this.stopped=true;await this.post('/runner/ack',{commandId:command.commandId});return 'stop';}
     if(command.kind==='finish_game'){this.reviewedSummary=command.summary;await this.post('/runner/ack',{commandId:command.commandId});return 'finish';}
     if(command.kind==='resume'){
-     if(!this.pendingAuto){await this.post('/runner/ack',{commandId:command.commandId});return 'resume';}
+     if(!this.pendingAuto){await this.recoverSession('idle before resume');await this.post('/runner/ack',{commandId:command.commandId});return 'resume';}
      const actionId=id();this.recorder.actionId=actionId;
      const settled=await this.settle({purchase:this.pendingAuto.purpose==='purchase',spin:['normal','ante-spin'].includes(this.pendingAuto.purpose)});
      await this.saveTrace(actionId,{category:'continue',label:'Resume existing round',purpose:'resume',started:Date.now(),outcome:settled.kind,continuations:settled.continuations||[]});
      await this.post('/runner/ack',{commandId:command.commandId});
      if(settled.kind==='completed')return 'action-completed';await this.snapshot('needs_input',settled.reason||settled.kind);continue;
     }
+    if(await this.recoverSession('idle before manual action')){await this.post('/runner/ack',{commandId:command.commandId,error:'session restarted; call observe for fresh coordinates'});continue;}
     if(command.observationId!==this.lastObservation?.id)throw Error('stale observation at execution');
     const {settled}=await this.click({...command,id:command.commandId},{actionId:command.commandId,purpose:command.category==='buy'||this.pendingAuto?.purpose==='purchase'?'purchase':'manual'});
     await this.post('/runner/ack',{commandId:command.commandId});

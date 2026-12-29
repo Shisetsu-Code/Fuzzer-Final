@@ -1,0 +1,23 @@
+{
+  "repository": "Shisetsu-Code/firetrace",
+  "commit": "4f5efc17699f2eaac9db4270af9fdf970ffb574f",
+  "path": "button-browser/src",
+  "files": [
+    "browser.cjs",
+    "commands.cjs",
+    "detector.cjs",
+    "dom-probe.cjs",
+    "engine-detector.cjs",
+    "stability.cjs",
+    "artifacts.cjs",
+    "overlay.cjs",
+    "fixed-buttons.cjs"
+  ],
+  "localChanges": [
+    "artifacts.cjs: encode PNG to a Buffer and save with Node fs; avoids native libvips Windows long-path writes.",
+    "dom-probe/detector/browser: distinguish non-semantic canvas input routers from buttons; preserve their DOM for occlusion, keep legitimate tap-anywhere controls; report separately.",
+    "dom-probe.cjs: also exclude non-semantic full-viewport iframe input routers; real child buttons and explicit continuation surfaces remain available.",
+    "Playngo local sessions: allow animated DOM/Pixi appearance only while identity/geometry/state remain stable; DOM identity guard and fresh engine-object validation before dynamic clicks. Fixed template guards stay strict. Unlabeled full-canvas role=button routers are excluded.",
+    "Structural control families and label provenance; React handlers/data attributes read without invoking getters; explicit Pixi hitArea bounds take precedence over decorative descendant bounds."
+  ]
+}

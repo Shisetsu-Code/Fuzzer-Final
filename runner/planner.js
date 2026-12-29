@@ -13,14 +13,15 @@ export class SuitePlanner{
    return {kind:'vision',reason:'purchase-menu-exhausted-return-to-base'};
   }
   if(s.state!=='BASE'||s.phase!=='idle')return {kind:'vision',reason:'unrecognized-phase'};
-  if(this.normal<this.spec.normalSpins){if(get('spin').length===1)return {kind:'click',control:get('spin')[0],purpose:'normal'};this.absent.add('normal-spin');}
+  if(this.normal<this.spec.normalSpins){if(get('spin').length===1)return {kind:'click',control:get('spin')[0],purpose:'normal'};if(get('spin').length>1)return {kind:'vision',reason:'multiple-normal-spin-controls'};this.absent.add('normal-spin');}
   const ante=get('ante');
+  if(this.ante<this.spec.anteSpins&&ante.length>1)return {kind:'vision',reason:'multiple-ante-options'};
   if(this.ante<this.spec.anteSpins&&ante.length===1){
    if(!this.anteOn)return {kind:'click',control:ante[0],purpose:'ante-on'};
    if(get('spin').length===1)return {kind:'click',control:get('spin')[0],purpose:'ante-spin'};
   }else if(this.spec.anteSpins&&!ante.length)this.absent.add('ante');
   if(this.anteOn&&ante.length===1)return {kind:'click',control:ante[0],purpose:'ante-off'};
-  if(this.spec.buyAll){const buys=get('buy').filter(c=>!this.bought.has(c.id)&&!this.exhausted.has(c.id));if(buys.length)return {kind:'click',control:buys[0],purpose:'purchase',purchaseKey:buys[0].id};if(!get('buy').length)this.absent.add('buy');}
+  if(this.spec.buyAll){const buys=get('buy').filter(c=>!this.bought.has(c.id)&&!this.exhausted.has(c.id));if(buys.length)return {kind:'click',control:buys[0],purpose:'purchase',purchaseKey:buys[0].id};if(!get('buy').length&&!this.bought.size&&!this.exhausted.size)this.absent.add('buy');}
   return {kind:'done'};
  }
  completed(a){

@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {chromium} from 'playwright';
+const require=createRequire(import.meta.url),{detectDOMButtons}=require('../vendor/button-browser/detector.cjs');
+const {installProbe}=require('../vendor/button-browser/dom-probe.cjs');
+const browser=await chromium.launch({headless:true,executablePath:'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'});
+try{
+ const context=await browser.newContext({viewport:{width:1280,height:720}});await context.addInitScript(installProbe);
+ const page=await context.newPage();await page.goto('about:blank');
+ await page.setContent(`<div id="router" style="position:fixed;inset:0" onclick="void 0"><canvas width="1280" height="720" style="position:absolute;inset:0"></canvas><span style="position:relative">Balance 25000 Bet 1 Tower Run Treasure Steps</span><button id="spin" style="position:absolute;left:900px;top:600px">Spin</button></div>`);
+ const a=await detectDOMButtons(page);assert.ok(!a.buttons.some(b=>b.label.includes('Balance 25000')),'Input router must not be a button');assert.ok(a.buttons.some(b=>b.label==='Spin'));assert.equal(a.inputSurfaces.length,1);
+ await page.setContent(`<div onclick="void 0" aria-label="Tap anywhere to continue" style="position:fixed;inset:0">Tap anywhere to continue</div>`);
+ const b=await detectDOMButtons(page);assert.equal(b.buttons.length,1);assert.equal(b.buttons[0].label,'Tap anywhere to continue');
+ await page.setContent(`<button style="position:fixed;inset:0" aria-label="Start">Start</button>`);
+ const c=await detectDOMButtons(page);assert.equal(c.buttons.length,1);assert.equal(c.buttons[0].label,'Start');
+ await page.setContent(`<canvas width="1280" height="720"></canvas><div id="canvas-mask" onclick="void 0" style="position:fixed;inset:0"><canvas width="1280" height="720"></canvas></div>`);
+ const d=await detectDOMButtons(page);assert.equal(d.buttons.length,0);assert.equal(d.inputSurfaces.length,1);
+ await page.setContent(`<div onclick="void 0" style="position:fixed;inset:0"><script type="application/json">{"theme":"dark"}</script><iframe style="width:100%;height:100%;border:0" srcdoc="<button>Game Spin</button>"></iframe></div>`);
+ const e=await detectDOMButtons(page);assert.ok(!e.buttons.some(b=>b.label.includes('theme')),'Iframe router must not become a full-page button');assert.ok(e.buttons.some(b=>b.label==='Game Spin'));assert.equal(e.inputSurfaces.length,1);
+ await page.setContent(`<div role="button" tabindex="0" onclick="void 0" style="position:fixed;inset:0"><canvas width="1280" height="720"></canvas><button style="position:absolute;left:900px;top:600px">Spin</button></div>`);
+ const f=await detectDOMButtons(page);assert.ok(!f.buttons.some(b=>b.bbox.width>=1200),'An unlabeled role=button canvas host is still an input router');assert.ok(f.buttons.some(b=>b.label==='Spin'));
+ await page.setContent(`<button style="position:fixed;inset:0">Start<canvas width="1280" height="720"></canvas></button>`);
+ const g=await detectDOMButtons(page);assert.equal(g.buttons.length,1);assert.equal(g.buttons[0].label,'Start');
+ await page.setContent(`<button data-id="namespace-spin" style="position:absolute;left:20px;top:20px;width:60px;height:40px"></button><div id="feature" data-id="namespace-special-mode" style="position:absolute;left:150px;top:20px;width:70px;height:40px;background:green"></div><div id="decorative" style="position:absolute;left:250px;top:20px;width:60px;height:40px">Decoration</div>`);
+ await page.evaluate(()=>{Object.defineProperty(document.querySelector('#feature'),'__reactProps$test',{value:{onClick(){}}});Object.defineProperty(document.querySelector('#decorative'),'__reactProps$test',{get(){throw Error('Never invoke a getter');}});});
+ const h=await detectDOMButtons(page);assert.equal(h.buttons.find(b=>b.label==='namespace-spin')?.labelSource,'data-attribute');assert.equal(h.buttons.find(b=>b.label==='namespace-special-mode')?.family,'dom.react');assert.ok(!h.buttons.some(b=>b.label==='Decoration'));
+ const {BrowserController}=require('../vendor/button-browser/browser.cjs');const os=require('node:os'),path=require('node:path');
+ const controller=new BrowserController({artifactDir:path.join(os.tmpdir(),'react-control-check-'+Date.now()),allowAnimatedControls:true});controller.browser=browser;controller.context=context;controller.adoptPage(page);
+ await page.evaluate(()=>{globalThis.fixtureClicks=0;const e=document.querySelector('#feature');e.__reactProps$test.onClick=()=>{globalThis.fixtureClicks++;};document.addEventListener('click',event=>{if(event.target===e)e.__reactProps$test.onClick?.();});});
+ let verified=await controller.verify(),target=verified.buttons.find(b=>b.label==='namespace-special-mode');assert.ok(target);await controller.execute({action:'click',id:target.id,observationId:verified.observationId});assert.equal(await page.evaluate(()=>fixtureClicks),1);
+ verified=await controller.verify();target=verified.buttons.find(b=>b.label==='namespace-special-mode');await page.evaluate(()=>{document.querySelector('#feature').__reactProps$test.onClick=undefined;});await assert.rejects(()=>controller.execute({action:'click',id:target.id,observationId:verified.observationId}),/TARGET_CHANGED|punto verificado/i);assert.equal(await page.evaluate(()=>fixtureClicks),1);
+ console.log(JSON.stringify({passed:true,inputRouterExcluded:true,realChildButtonPreserved:true,tapAnywherePreserved:true,nativeFullscreenButtonPreserved:true,modelCalls:0}));
+}finally{await browser.close();}

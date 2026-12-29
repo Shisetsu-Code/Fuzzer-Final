@@ -1,0 +1,104 @@
+{
+  "testedAt": "2026-10-26",
+  "version": "0.5.3",
+  "scope": "Compatibilidad por muestra, no cobertura de todas las variantes ni de todos los juegos del proveedor. El sondeo actual no realiza apuestas.",
+  "detector": "DOM/Pixi, sin modelo de visión ni API adicional",
+  "fallback": "Si no hay IDs útiles del juego, pedir imageMode=full o region, interpretar visualmente y actuar con coordenadas revisadas. No declarar finalizado por ausencia de botones.",
+  "evidence": [
+    "work/provider-buttons-probe/results.json",
+    "work/provider-buttons-followup-live/history.jsonl",
+    "work/button-browser-local-result.json",
+    "work/playngo-crops-result.json",
+    "work/nolimit-button-fix-check/result.json",
+    "work/playngo-three-check/har-summary.json",
+    "work/playngo-animation-check-30s/result.json",
+    "work/playngo-tower-tutorial-check/result.json",
+    "work/playngo-families-result.json"
+  ],
+  "results": [
+    {
+      "provider": "playngo",
+      "status": "verified_visible_controls",
+      "games": [
+        "Book of Dead",
+        "Rise of Olympus Origins",
+        "3 Blades & Blessings",
+        "Tower Run Treasure Steps"
+      ],
+      "detail": "Book, Rise y 3 Blades: 13 controles Pixi por componentes. Tower: 8 controles (2 Pixi, 6 React) tras intro y una tirada demo; giro e interruptor GO Ultra recortados por separado. Familias y nombres obtenidos de datos reales, sin coordenadas por juego. No certifica compras ni todas las pantallas."
+    },
+    {
+      "provider": "bgaming",
+      "status": "partial",
+      "games": [
+        "Aloha King Elvis",
+        "Wild Tiger 2"
+      ],
+      "detail": "Aloha: 26 controles, giro y compra aislados. Wild Tiger 2: juego cargado y en base, cero controles detectados. No generalizar al proveedor."
+    },
+    {
+      "provider": "nolimit_city",
+      "status": "partial",
+      "games": [
+        "Xways Hoarder 2"
+      ],
+      "detail": "Detecta spin y nolimitBonusMenu en base. Se observó un falso contenedor general; corrección para iframe verificada con navegador de prueba. No se ejecutaron compras ni giros en esta prueba. En la nueva sesión corregida se detuvo la prueba al no obtener un Continue estable; no se reprodujo el avance a base ni se certificó la corrección completa en el juego real."
+    },
+    {
+      "provider": "pragmatic",
+      "status": "not_detected_sample",
+      "games": [
+        "Gates of Olympus"
+      ],
+      "detail": "Juego alcanzó pantalla base; sólo IDs de la web anfitriona. No detectó giro, Ante ni compra del canvas en esta muestra; usar imagen completa/recortes y coordenadas."
+    },
+    {
+      "provider": "playtech",
+      "status": "not_detected_sample",
+      "games": [
+        "Wheel of the Titan"
+      ],
+      "detail": "Juego cargado; sólo control DOM de sonido, no los controles del juego. Se abrió el diálogo inicial de apuesta; no se cambió ni confirmó la apuesta."
+    },
+    {
+      "provider": "belatra",
+      "status": "not_verified",
+      "games": [
+        "Yo-ho-ho 2048"
+      ],
+      "detail": "Carga recuperada después del fallo de captura y confirmación de edad. Juego bajo el pliegue; verificación inestable por enlace animado de la web. No certifica controles del juego."
+    },
+    {
+      "provider": "rubyplay",
+      "status": "not_verified",
+      "games": [
+        "Ocean/Ancient Greece: Stampede Rush Trident"
+      ],
+      "detail": "Sólo verificación de edad y cookies del sitio. No se comprobó la detección dentro del juego."
+    },
+    {
+      "provider": "redtiger",
+      "status": "not_verified",
+      "games": [
+        "Wild Circus"
+      ],
+      "detail": "Sólo web de Evolution, cookies y LAUNCH GAME. No se comprobó detección dentro de la demo."
+    },
+    {
+      "provider": "yggdrasil",
+      "status": "load_pending",
+      "games": [
+        "Wilhelm Tell"
+      ],
+      "detail": "Spinner de carga tras la espera inicial; cero controles. No se demuestra incompatibilidad del detector."
+    },
+    {
+      "provider": "ka_gaming",
+      "status": "blocked",
+      "games": [
+        "Symphony Fantasia"
+      ],
+      "detail": "Verificación de Cloudflare; sólo enlaces de privacidad/Cloudflare. No se intentó eludirla ni se alcanzó el juego."
+    }
+  ]
+}

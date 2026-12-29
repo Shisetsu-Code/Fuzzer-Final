@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
-export const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+import {sleep} from './sleep.js';
+export {sleep};
 export class CloudClient{
  constructor(url,token){this.url=url.replace(/\/$/,'');this.token=token;}
  async post(path,body){

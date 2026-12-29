@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {simpleDecision,browserPoint,simplePrompt,pauseBeforeCapture} from '../coordinator/simple-visual.mjs';
+test('visual decisions need no control names, confidence or hard-coded phase keys',()=>{const d={kind:'click',x:100,y:80,note:'Tocar el botón visible',memory:'Empiezo por la compra; normal sigue pendiente',pauseSeconds:3,progress:null};assert.equal(simpleDecision(d),d);assert.equal(simpleDecision({...d,kind:'complete',x:null,y:null}).kind,'complete');assert.ok(simplePrompt(d.memory).includes(d.memory));assert.doesNotMatch(simplePrompt(d.memory),/confidence|ante-on/);});
+test('image coordinates are scaled outside the model and out-of-image clicks fail before dispatch',()=>{assert.deepEqual(browserPoint({x:320,y:180},{width:640,height:360,sourceWidth:1280,sourceHeight:720}),{x:640,y:360});assert.throws(()=>browserPoint({x:640,y:5},{width:640,height:360}),/outside/);});
+test('pause waits without model calls and cancellation interrupts it',async()=>{const start=Date.now();let beats=0;await pauseBeforeCapture(30,{onHeartbeat:async()=>beats++});assert.ok(Date.now()-start>=25);assert.equal(beats,1);const c=new AbortController();const pending=pauseBeforeCapture(10000,{signal:c.signal});c.abort();await assert.rejects(pending,/abort/i);});
+
+test('model exploration updates travel in the ordinary visual decision',()=>{const d={kind:'wait',note:'Bonus active',memory:'Wait',exploration:[{id:'buy-a',label:'Free Spins',kind:'purchase',parent:null,status:'active'}]};assert.equal(simpleDecision(d).exploration[0].status,'active');assert.equal(simpleDecision({...d,kind:'complete',exploration:[{...d.exploration[0],status:'network-confirmed'}]}).kind,'complete');});

@@ -1,0 +1,52 @@
+[
+  {
+    "provider": "bgaming",
+    "id": "wild-tiger-2",
+    "url": "https://demo.bgaming-network.com/play/WildTiger2/FUN?server=demo"
+  },
+  {
+    "provider": "playtech",
+    "id": "game-gpas_wotrn_pop",
+    "url": "https://cachedownload.playtechone.com/ngmdesktop/casinoclient.html?game=gpas_wotrn_pop&preferedmode=offline&real=0"
+  },
+  {
+    "provider": "nolimit_city",
+    "id": "xwayshoarder2",
+    "url": "https://playin.com/embed/v1/demo/XwaysHoarder2"
+  },
+  {
+    "provider": "rubyplay",
+    "id": "stampede-rush-trident",
+    "url": "https://rubyplay.com/games/stampede-rush-trident/"
+  },
+  {
+    "provider": "yggdrasil",
+    "id": "wilhelm-tell",
+    "url": "https://yggdrasilgaming.com/games/wilhelm-tell/"
+  },
+  {
+    "provider": "redtiger",
+    "id": "wild-circus",
+    "url": "https://games.evolution.com/slots/wild-circus/"
+  },
+  {
+    "provider": "ka_gaming",
+    "id": "symphonyfantasia",
+    "url": "https://gamesdemo.kaga88.com/?g=SymphonyFantasia&p=demo&u=632497123&t=123&ak=accessKey&cr=USD&loc=es&l=https%3A%2F%2Fwww.kaga88.com%2F"
+  },
+  {
+    "provider": "belatra",
+    "id": "yo-ho-ho-2048",
+    "url": "https://belatragames.com/es/games/game/yo-ho-ho-2048"
+  },
+  {
+    "provider": "playngo",
+    "id": "rise-of-olympus-origins",
+    "url": "https://released.playngonetwork.com/casino/ContainerLauncher?pid=2&gid=riseofolympusorigins&lang=en_GB&practice=1&channel=desktop&demo=2"
+  },
+  {
+    "provider": "pragmatic",
+    "id": "gates-of-olympus",
+    "url": "https://www.pragmaticplay.com/en/games/gates-of-olympus/"
+  }
+]

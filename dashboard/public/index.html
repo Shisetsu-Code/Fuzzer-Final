@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fuzzer Local</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<body>
+<header class="top"><div class="brand"><span class="logo">F</span><div><h1>Fuzzer <em>Local</em></h1><p>Tu espacio para recorrer demos y guardar evidencia.</p></div></div><div class="top-right"><span id="connection" class="pill">Conectando…</span><span class="local-dot">Todo se guarda en esta PC</span></div></header>
+<main>
+ <aside class="setup card">
+  <div class="section-head"><span class="step">01</span><h2>Cargá tus juegos</h2></div>
+  <p class="muted">Pegá un enlace de demo por línea.</p>
+  <label class="sr-only" for="links">Enlaces de juegos demo</label><textarea id="links" placeholder="https://www.pragmaticplay.com/en/games/gates-of-olympus/" spellcheck="false"></textarea>
+  <div class="input-tools"><button id="example" class="text-btn">+ Gates de ejemplo</button><label class="text-btn file-label" for="file">Importar archivo</label><input id="file" type="file" accept=".json,.txt" hidden></div>
+  <div class="divider"></div><h3>Detección automática por juego</h3>
+  <p class="small">Se prueba una tirada normal, Ante si existe y cada compra o variante que aparezca. La cantidad se descubre durante el recorrido.</p>
+  <p class="small">Si el juego solo tiene tiradas normales, se registra así. Las funciones ausentes se marcan como no disponibles.</p>
+  <div class="two"><label>Juegos simultáneos<select id="workers"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></label><label>Velocidad<select id="speed"><option value="1">Normal · 1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div>
+  <details class="settings"><summary>Modelo y razonamiento <span>Luna · bajo</span></summary><div class="two"><label>Motor<select id="engine"><option value="pi">Pi</option><option value="codex">Codex</option></select></label><label>Razonamiento<select id="reasoning"><option value="low">Bajo (low)</option><option value="medium">Medio</option><option value="high">Alto</option></select></label></div><p class="small">GPT-6 Luna. El motor interpreta cada clic. Las esperas no consultan al modelo.</p><button id="refresh-connection" class="text-btn">Comprobar conexión de Pi</button></details>
+  <label>Pausa entre acciones (segundos)<input id="pause-seconds" type="number" min="0" step="0.5" value="30"></label><p class="small">Cookies, edad e intro conocidas se resuelven automáticamente. El modelo puede pedir esperas más largas durante un bonus.</p><label>Imagen para el modelo<select id="image-width"><option value="640">Compacta · 640 px</option><option value="768" selected>Media · 768 px</option><option value="960">Detallada · 960 px</option></select></label><p class="small">Reduce la imagen para el modelo. Puede pedir más detalle. La captura original se conserva.</p>
+  <label>Visión del recorrido<select id="perception-mode"><option value="image">GPT recibe la captura</option><option value="qwen">Qwen local describe → GPT decide</option></select></label><p class="small">Qwen usa la GPU local y envía a GPT textos y coordenadas. Si falla o GPT pide detalle, se usa la captura como respaldo.</p>
+  <button id="start" class="primary full">Iniciar recorrido <span>→</span></button><button id="prepare" class="secondary full">Solo cargar para revisar</button><button id="continue-batch" class="secondary full" hidden>Continuar juegos pendientes</button><button id="stop" class="danger full" hidden>Detener recorrido</button>
+  <p id="form-status" class="form-status" role="status"></p><p class="footnote">Demos públicas de Pragmatic, Belatra, BGaming, RubyPlay, Yggdrasil, Red Tiger, KA Gaming, Nolimit City y Playtech. Las sesiones y los archivos quedan en local.</p>
+ </aside>
+ <section class="workspace">
+  <div class="efficient-banner"><div><strong>Control visual activo</strong><p>Pi recibe la captura y los botones detectados. Puede elegir un número; el navegador hace el clic y guarda la red. Verde: detectado · Amarillo: pulsado · Gris: ignorado. Pulsado no significa completado.</p></div><span id="efficiency-count">Sin consultas repetidas de animaciones</span></div>
+  <div class="stats"><div class="stat"><span>Completados</span><strong id="completed">0</strong><small id="job-count">Sin juegos</small></div><div class="stat"><span>En curso</span><strong id="running">0</strong><small id="batch-state">Listo para empezar</small></div><div class="stat"><span>Tokens · histórico</span><strong id="tokens">0</strong><small id="calls">0 llamadas al modelo</small></div><div class="stat"><span>Solicitudes de red</span><strong id="requests">0</strong><small>HTTP y WebSocket capturados</small></div></div>
+  <div class="section-head collection-head"><div><span class="eyebrow">TU ACTIVIDAD</span><h2>Juegos y capturas</h2></div><label class="search-label"><span class="sr-only">Filtrar juegos</span><input id="search" type="search" placeholder="Buscar un juego…"></label></div>
+  <div id="jobs" class="jobs" aria-live="polite"></div>
+  <div id="empty" class="empty card"><span class="empty-icon">↗</span><h2>Todo listo para tu primera demo</h2><p>Pegá un enlace a la izquierda y elegí cómo empezar.<br>Las capturas anteriores también aparecerán acá.</p></div>
+  <section id="detail" class="detail card" hidden>
+   <div class="detail-head"><div><span id="detail-id" class="eyebrow"></span><h2 id="detail-title"></h2></div><div class="detail-actions"><a id="download" class="secondary" href="#" download>Descargar registro</a><button id="close-detail" class="icon-btn" aria-label="Cerrar detalle">×</button></div></div>
+   <div class="tabs" role="tablist"><button class="tab active" data-tab="screen" role="tab">Captura</button><button class="tab" data-tab="network" role="tab">Red y payloads</button><button class="tab" data-tab="map" role="tab">Mapa de controles</button><button class="tab" data-tab="activity" role="tab">Actividad</button></div>
+   <div id="tab-screen" class="tab-panel"><div class="screen-wrap"><img id="screenshot" alt="Última captura del juego" draggable="false"><div id="no-image">La demo está cargando su primera captura…</div></div><div class="screen-footer"><span id="screen-state" class="muted"></span><span id="capture-time" class="muted"></span></div>
+    <section id="coverage-guide" class="coverage-guide" aria-label="Guía del recorrido" aria-live="polite">
+     <div class="coverage-head"><div><span class="eyebrow">CRITERIO DE LA IA</span><h3>Recorrido del juego</h3></div><span id="coverage-verdict" class="coverage-verdict">Esperando interpretación</span></div>
+     <p id="coverage-input" class="small" hidden></p><p id="coverage-reason" class="coverage-reason"></p>
+     <div id="coverage-counts" class="coverage-counts"></div>
+     <ol id="coverage-options" class="coverage-options"></ol>
+     <p id="coverage-empty" class="small">La IA todavía no registró opciones para este juego.</p>
+     <p class="coverage-help">La IA decide si terminó de recorrer las opciones principales. Esta guía recuerda lo observado; no bloquea el cierre.</p>
+    </section>
+    <div class="manual-tools"><button id="analyze" class="secondary">Analizar con Luna · low</button><button id="resume" class="primary">Iniciar / continuar plan</button><button id="restart" class="secondary">Renovar sesión</button><button id="stop-job" class="danger-ghost">Detener juego</button></div>
+    <label class="check manual-check"><input id="manual-click" type="checkbox"><span>Habilitar clic manual sobre la captura</span><select id="click-category" aria-label="Tipo de clic"><option value="other">Otro / menú</option><option value="continue">Continuar</option><option value="spin">Tirada</option><option value="ante">Ante</option><option value="buy">Compra</option><option value="confirm">Confirmar</option><option value="choice">Elegir opción</option></select></label>
+    <p id="manual-help" class="small"></p><p id="analysis" class="analysis" hidden></p><p id="manual-status" role="status" class="form-status"></p>
+   </div>
+   <div id="tab-network" class="tab-panel" hidden><div class="network-head"><input id="endpoint-filter" type="search" placeholder="Filtrar endpoint, método o transporte…"><span id="network-count" class="muted"></span></div><div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Método</th><th>Endpoint</th><th>Veces</th><th></th></tr></thead><tbody id="endpoint-rows"></tbody></table></div><div class="payload-head"><h3>Requests y respuestas por acción</h3><select id="action-select" aria-label="Acción a inspeccionar"></select><a id="trace-download" class="text-btn" hidden download>Descargar traza</a></div><p id="trace-meta" class="small"></p><div class="payload-grid"><div id="trace-events" class="trace-events"></div><div class="payload-detail"><button id="copy-payload" class="text-btn" hidden>Copiar JSON</button><pre id="payload">Elegí una acción para ver sus payloads.</pre></div></div></div>
+   <div id="tab-map" class="tab-panel" hidden><p class="muted">Coordenadas normalizadas de 0 a 1, referidas a la captura completa. Se guardan con su viewport y evidencia.</p><div class="table-wrap"><table><thead><tr><th>Control</th><th>Tipo</th><th>X</th><th>Y</th><th>Origen</th></tr></thead><tbody id="control-rows"></tbody></table></div></div>
+   <div id="tab-activity" class="tab-panel" hidden><div id="game-result" class="result-box"></div><div id="action-list"></div></div>
+  </section>
+  <details class="recent"><summary>Actividad reciente del panel</summary><div id="logs"></div></details>
+  <p class="tokens-note">Los tokens corresponden a llamadas registradas por este panel. Actualizar el progreso y capturar red no consume tokens del modelo. El consumo de este chat se contabiliza aparte.</p>
+ </section>
+</main>
+<div id="toast" class="toast" role="alert" hidden></div>
+</body></html>

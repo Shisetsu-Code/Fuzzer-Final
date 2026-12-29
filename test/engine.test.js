@@ -17,6 +17,21 @@ test('suite performs normal spins, Ante on/spin/off and every direct buy once',(
 test('unknown canvas is an explicit vision request rather than an empty successful suite',()=>{
  assert.equal(new SuitePlanner({normalSpins:1,anteSpins:1,buyAll:true}).next({state:'UNKNOWN',controls:[]}).kind,'vision');
 });
+
+test('a normal-only game completes and reports Ante and purchases as absent',()=>{
+ const p=new SuitePlanner({normalSpins:1,anteSpins:1,buyAll:true}),s={state:'BASE',phase:'idle',controls:[c('spin','spin')]};
+ p.completed(p.next(s));assert.equal(p.next(s).kind,'done');assert.deepEqual(p.summary(),{normalSpins:1,anteSpins:0,purchases:0,unavailable:['ante','buy']});
+});
+
+test('every discovered purchase is visited without a requested purchase count',()=>{
+ const p=new SuitePlanner({normalSpins:1,anteSpins:1,buyAll:true}),s={state:'BASE',phase:'idle',controls:[c('spin','spin'),...Array.from({length:7},(_,i)=>c('buy-'+i,'buy'))]};
+ p.completed(p.next(s));for(let i=0;i<7;i++){const a=p.next(s);assert.equal(a.control.id,'buy-'+i);p.completed(a);}assert.equal(p.next(s).kind,'done');assert.equal(p.summary().purchases,7);assert.deepEqual(p.summary().unavailable,['ante']);
+});
+
+test('multiple Ante choices require inspection rather than being silently treated as absent',()=>{
+ const p=new SuitePlanner({normalSpins:1,anteSpins:1,buyAll:true}),s={state:'BASE',phase:'idle',controls:[c('spin','spin'),c('ante-a','ante'),c('ante-b','ante')]};
+ p.completed(p.next(s));assert.equal(p.next(s).reason,'multiple-ante-options');assert.deepEqual(p.summary().unavailable,[]);
+});
 test('Pragmatic intro checkbox is not play and BetLevel is Ante rather than purchase',()=>{
  assert.equal(category({path:'GameRoot/IntroScreen/IntroButtons/ButtonSkipIntro/Button',label:"DON’T SHOW NEXT TIME"}),'ignore');
  assert.equal(category({path:'GameRoot/IntroScreen/IntroButtons/PlayButtonIntro',label:'Spin_Normal'}),'continue');

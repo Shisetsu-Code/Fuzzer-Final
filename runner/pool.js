@@ -1,5 +1,5 @@
 import {GameSession} from './session.js';
-import {sleep} from './client.js';
+import {sleep} from './sleep.js';
 
 export async function executeJob({cloud,browser,job,runnerId,Session=GameSession,signal,log=console.log}){
  let heartbeatError=null,heartbeatBusy=false;

@@ -1,0 +1,14 @@
+import {inspect} from '../runner/adapter.js';
+import {setTimeout as sleep} from 'node:timers/promises';
+export function introControl(s){if(s.state!=='INTRO')return null;const c=(s.controls||[]).filter(c=>c.category==='continue'&&/(?:^|\/)IntroScreen(?:\/|$)/i.test(c.path||''));return c.length===1&&[c[0].x,c[0].y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)?c[0]:null;}
+export async function prepareDemoStartup(page,{signal,provider='pragmatic',inspectGame=inspect,budgetMs=30000,pollMs=350,settleMs=1200,onHeartbeat=async()=>{}}={}){const deadline=Date.now()+budgetMs,seen=new Set(),actions=[];let heartbeat=0,baseSince=0;
+ const act=async(key,label,fn)=>{if(seen.has(key))return false;seen.add(key);await fn();actions.push({label,at:Date.now()});return true;};
+ try{while(Date.now()<deadline){signal?.throwIfAborted();if(Date.now()-heartbeat>8000){await onHeartbeat();heartbeat=Date.now();}let changed=false;
+  for(const [key,name] of [['cookies',/^Reject all(?: cookies)?$/i],['age',/^Yes, I am 18(?: years(?: or older)?)?/i]]){if(seen.has(key))continue;const locator=page.getByRole('button',{name}).or(page.getByRole('link',{name}));if(await locator.count()===1&&await locator.isVisible()&&await locator.isEnabled()){changed=await act(key,key==='cookies'?'Rechazar cookies opcionales':'Confirmar mayoría de edad',()=>locator.click({timeout:1500}));if(changed)break;}}
+  if(changed){await sleep(pollMs,undefined,{signal});continue;}
+  if(!page.frames().some(f=>/demogamesfree\.pragmaticplay\.net/.test(f.url()))&&!seen.has('demo')){const locator=page.getByRole('button',{name:/^Play demo$/i}).or(page.getByRole('link',{name:/^Play demo$/i}));if(await locator.count()===1&&await locator.isVisible()&&await locator.isEnabled()){await act('demo','Abrir demo',()=>locator.click({timeout:1500}));await sleep(pollMs,undefined,{signal});continue;}}
+  if(provider!=='pragmatic')return {ready:false,reason:'Demo abierta: continúa la interpretación visual del modelo',actions};
+  const state=await inspectGame(page);if(state.state==='BASE'&&state.phase==='idle'&&(state.controls||[]).some(c=>['spin','ante','buy'].includes(c.category))){baseSince||=Date.now();if(Date.now()-baseSince>=settleMs)return {ready:true,reason:'Juego abierto en pantalla base',actions};}else baseSince=0;if(state.state==='BONUS')return {ready:false,reason:'Pantalla de bonus: continúa el modelo',actions};const intro=introControl(state);if(intro&&!seen.has('intro-'+intro.id)){await act('intro-'+intro.id,'Cerrar introducción inicial',()=>page.mouse.click(intro.x*1280,intro.y*720));await sleep(pollMs,undefined,{signal});continue;}
+  await sleep(pollMs,undefined,{signal});
+ }return {ready:false,reason:'Entrada no reconocida o todavía cargando; continúa el modelo',actions};}catch(e){if(signal?.aborted)throw e;return {ready:false,reason:'Entrada automática pendiente: '+e.message,actions};}
+}
